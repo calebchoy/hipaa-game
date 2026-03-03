@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Archery</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0d1117;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: Georgia, serif;
+      color: #f0e6d3;
+      user-select: none;
+    }
+    h1 {
+      font-size: 2rem;
+      letter-spacing: 6px;
+      color: #d4a843;
+      margin-bottom: 14px;
+    }
+    #hud {
+      display: flex;
+      align-items: center;
+      gap: 32px;
+      margin-bottom: 10px;
+      font-size: 1.1rem;
+    }
+    .dots { display: flex; gap: 8px; }
+    .dot {
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: #d4a843;
+      border: 2px solid #f0e6d3;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .dot.used { background: transparent; border-color: #444; }
+    canvas {
+      display: block;
+      cursor: crosshair;
+      border-radius: 6px;
+      box-shadow: 0 0 40px rgba(0,0,0,0.6);
+    }
+    #msg {
+      margin-top: 12px;
+      font-size: 1.25rem;
+      min-height: 2rem;
+      color: #d4a843;
+      letter-spacing: 1px;
+    }
+    #playAgain {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 32px;
+      font-size: 1.05rem;
+      font-family: Georgia, serif;
+      background: #7a1010;
+      border: 2px solid #d4a843;
+      color: #f0e6d3;
+      border-radius: 4px;
+      cursor: pointer;
+      letter-spacing: 3px;
+    }
+    #playAgain:hover { background: #9c1515; }
+  </style>
+</head>
+<body>
+  <h1>ARCHERY</h1>
+  <div id="hud">
+    <div class="dots" id="dots">
+      <div class="dot" id="d0"></div>
+      <div class="dot" id="d1"></div>
+      <div class="dot" id="d2"></div>
+    </div>
+    <span>Score: <strong id="scoreEl">0</strong></span>
+  </div>
+  <canvas id="c" width="900" height="480"></canvas>
+  <div id="msg">Click near the bow and drag back to aim</div>
+  <button id="playAgain">PLAY AGAIN</button>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+// ── Layout ────────────────────────────────────────────────────────────────
+const BOW   = { x: 130, y: 238 };
+const TGT   = { x: 710, y: 220 };
+const GROUND_Y = H * 0.68;
+
+const MAX_PULL   = 115;
+const POWER_MULT = 0.175;
+const GRAVITY    = 0.19;
+const HIT_ZONE   = 90;   // outermost ring radius
+
+// ── Target rings (outer → inner) ─────────────────────────────────────────
+const RINGS = [
+  { r: 90, fill: '#f5f5f5', pts: 1 },
+  { r: 72, fill: '#e02020', pts: 3 },
+  { r: 54, fill: '#f5f5f5', pts: 5 },
+  { r: 36, fill: '#e02020', pts: 7 },
+  { r: 18, fill: '#f5f5f5', pts: 9 },
+  { r:  7, fill: '#f5c518', pts: 10 },
+];
+
+// ── State ─────────────────────────────────────────────────────────────────
+let shots, score, phase, landed, flying;
+let dragging = false, pull = null;
+let popups = [];   // { x, y, text, life }
+
+function init() {
+  shots   = 3;
+  score   = 0;
+  phase   = 'aiming';
+  landed  = [];
+  flying  = null;
+  dragging = false;
+  pull    = null;
+  popups  = [];
+  document.getElementById('scoreEl').textContent = '0';
+  document.getElementById('msg').textContent = 'Click near the bow and drag back to aim';
+  document.getElementById('playAgain').style.display = 'none';
+  syncDots();
+  draw();
+}
+
+function syncDots() {
+  for (let i = 0; i < 3; i++)
+    document.getElementById('d' + i).className = 'dot' + (i >= shots ? ' used' : '');
+}
+
+// ── Scoring ───────────────────────────────────────────────────────────────
+function getPoints(dist) {
+  const sorted = [...RINGS].sort((a, b) => a.r - b.r);
+  for (const ring of sorted) if (dist <= ring.r) return ring.pts;
+  return 0;
+}
+
+// ── Drawing helpers ───────────────────────────────────────────────────────
+function drawScene() {
+  // Sky
+  const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+  sky.addColorStop(0, '#0d2340');
+  sky.addColorStop(1, '#3a6b96');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, GROUND_Y);
+
+  // Ground
+  const gnd = ctx.createLinearGradient(0, GROUND_Y, 0, H);
+  gnd.addColorStop(0, '#2e5e1a');
+  gnd.addColorStop(1, '#163a0a');
+  ctx.fillStyle = gnd;
+  ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+
+  // Grass tufts
+  ctx.fillStyle = '#3d7522';
+  for (let x = 10; x < W; x += 22) ctx.fillRect(x, GROUND_Y - 5, 9, 7);
+
+  // Target post
+  ctx.fillStyle = '#5c3312';
+  ctx.fillRect(TGT.x - 7, TGT.y + HIT_ZONE, 14, GROUND_Y - TGT.y - HIT_ZONE);
+  ctx.fillStyle = '#3e2109';
+  ctx.fillRect(TGT.x - 28, GROUND_Y - 2, 56, 10);
+
+  // Distant mountains (atmosphere)
+  ctx.fillStyle = 'rgba(20, 40, 70, 0.4)';
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y);
+  const mpts = [[0,GROUND_Y],[80,GROUND_Y-60],[200,GROUND_Y-110],[350,GROUND_Y-55],[500,GROUND_Y-90],[650,GROUND_Y-40],[W,GROUND_Y-70],[W,GROUND_Y]];
+  for (const [x,y] of mpts) ctx.lineTo(x, y);
+  ctx.fill();
+}
+
+function drawTarget() {
+  // Drop shadow
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.4)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetX = 8;
+  ctx.shadowOffsetY = 8;
+  ctx.beginPath();
+  ctx.arc(TGT.x, TGT.y, HIT_ZONE, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.restore();
+
+  // Rings
+  for (const ring of RINGS) {
+    ctx.beginPath();
+    ctx.arc(TGT.x, TGT.y, ring.r, 0, Math.PI * 2);
+    ctx.fillStyle = ring.fill;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // Crosshair lines
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(TGT.x - HIT_ZONE, TGT.y); ctx.lineTo(TGT.x + HIT_ZONE, TGT.y);
+  ctx.moveTo(TGT.x, TGT.y - HIT_ZONE); ctx.lineTo(TGT.x, TGT.y + HIT_ZONE);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+// Clamp pull to a max distance, preserving direction
+function clampedPull() {
+  if (!pull) return null;
+  const dx = pull.x - BOW.x, dy = pull.y - BOW.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  const clamped = Math.min(dist, MAX_PULL);
+  const angle = Math.atan2(dy, dx);
+  return { x: BOW.x + Math.cos(angle) * clamped, y: BOW.y + Math.sin(angle) * clamped, dist: clamped };
+}
+
+function drawBow(px, py) {
+  const bx = BOW.x, by = BOW.y;
+
+  ctx.save();
+  ctx.translate(bx, by);
+
+  // Outer bow limbs (C-shape opening right)
+  ctx.beginPath();
+  ctx.arc(0, 0, 46, -Math.PI * 0.46, Math.PI * 0.46);
+  ctx.strokeStyle = '#6b3a1f';
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // Grip (darker section)
+  ctx.beginPath();
+  ctx.moveTo(33, -13); ctx.lineTo(33, 13);
+  ctx.strokeStyle = '#3d1f0a';
+  ctx.lineWidth = 11;
+  ctx.stroke();
+
+  ctx.restore();
+
+  // Bowstring
+  const tipTop = { x: bx + Math.cos(-0.46) * 46, y: by + Math.sin(-0.46) * 46 };
+  const tipBot = { x: bx + Math.cos( 0.46) * 46, y: by + Math.sin( 0.46) * 46 };
+
+  ctx.beginPath();
+  if (px !== null) {
+    ctx.moveTo(tipTop.x, tipTop.y);
+    ctx.lineTo(px, py);
+    ctx.lineTo(tipBot.x, tipBot.y);
+  } else {
+    ctx.moveTo(tipTop.x, tipTop.y);
+    ctx.quadraticCurveTo(tipTop.x + 3, by, tipBot.x, tipBot.y);
+  }
+  ctx.strokeStyle = '#ddd';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+}
+
+function drawArrow(x, y, angle, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha ?? 1;
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+
+  const L = 56;
+  // Shaft
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.38, 0); ctx.lineTo(L * 0.62, 0);
+  ctx.strokeStyle = '#8b6914';
+  ctx.lineWidth = 2.8;
+  ctx.lineCap = 'butt';
+  ctx.stroke();
+
+  // Arrowhead
+  ctx.beginPath();
+  ctx.moveTo(L * 0.62, 0);
+  ctx.lineTo(L * 0.62 - 14, -5);
+  ctx.lineTo(L * 0.62 - 14,  5);
+  ctx.closePath();
+  ctx.fillStyle = '#999';
+  ctx.fill();
+
+  // Fletching
+  for (const sy of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(-L * 0.38, 0);
+    ctx.lineTo(-L * 0.38 - 13, sy * 9);
+    ctx.lineTo(-L * 0.38 + 6, 0);
+    ctx.closePath();
+    ctx.fillStyle = '#cc2020';
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawPowerBar(dist) {
+  const pct = dist / MAX_PULL;
+  const bx = 18, by = 20, bw = 130, bh = 14;
+
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.beginPath(); ctx.roundRect(bx - 3, by - 3, bw + 6, bh + 6, 5); ctx.fill();
+
+  const col = pct < 0.45 ? '#44cc44' : pct < 0.78 ? '#d4a843' : '#cc3300';
+  ctx.fillStyle = col;
+  ctx.fillRect(bx, by, bw * pct, bh);
+  ctx.strokeStyle = '#888'; ctx.lineWidth = 1;
+  ctx.strokeRect(bx, by, bw, bh);
+
+  ctx.fillStyle = '#fff'; ctx.font = '11px Arial';
+  ctx.fillText('POWER', bx + bw + 8, by + 11);
+}
+
+function drawPopups() {
+  for (const p of popups) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, p.life / 40);
+    ctx.font = 'bold 22px Georgia';
+    ctx.fillStyle = p.pts > 0 ? '#d4a843' : '#ccc';
+    ctx.textAlign = 'center';
+    ctx.fillText(p.text, p.x, p.y - (60 - p.life) * 0.8);
+    ctx.restore();
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  drawScene();
+  drawTarget();
+
+  // Landed arrows
+  for (const a of landed) drawArrow(a.x, a.y, a.angle);
+
+  // Flying arrow
+  if (flying) drawArrow(flying.x, flying.y, flying.angle);
+
+  // Bow + nocked arrow
+  let px = null, py = null;
+  if (dragging && phase === 'aiming') {
+    const cp = clampedPull();
+    if (cp) { px = cp.x; py = cp.y; }
+  }
+  drawBow(px, py);
+
+  if (phase === 'aiming' && shots > 0) {
+    if (dragging && pull) {
+      const cp = clampedPull();
+      if (cp) {
+        const aim = Math.atan2(BOW.y - cp.y, BOW.x - cp.x);
+        drawArrow(cp.x, cp.y, aim);
+        drawPowerBar(cp.dist);
+      }
+    } else {
+      drawArrow(BOW.x + 30, BOW.y, 0);
+    }
+  }
+
+  drawPopups();
+}
+
+// ── Flight animation ──────────────────────────────────────────────────────
+function stepFlight() {
+  if (!flying) return;
+  flying.vy += GRAVITY;
+  flying.x  += flying.vx;
+  flying.y  += flying.vy;
+  flying.angle = Math.atan2(flying.vy, flying.vx);
+
+  // Tick popups
+  popups = popups.filter(p => p.life-- > 0);
+
+  const dx = flying.x - TGT.x, dy = flying.y - TGT.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+
+  if (dist <= HIT_ZONE) {
+    const pts = getPoints(dist);
+    score += pts;
+    document.getElementById('scoreEl').textContent = score;
+    landed.push({ ...flying });
+    popups.push({ x: flying.x, y: flying.y, text: pts >= 10 ? 'BULLSEYE! +10' : `+${pts}`, pts, life: 60 });
+    flying = null;
+    afterShot(pts);
+    return;
+  }
+
+  if (flying.x > W + 60 || flying.y > H + 60 || flying.x < -60) {
+    popups.push({ x: W / 2, y: H / 2, text: 'Missed!', pts: 0, life: 60 });
+    flying = null;
+    afterShot(0);
+    return;
+  }
+
+  draw();
+  requestAnimationFrame(stepFlight);
+}
+
+function afterShot(pts) {
+  draw();
+  if (shots <= 0) {
+    phase = 'done';
+    setTimeout(() => {
+      document.getElementById('msg').textContent = `Round over! Final score: ${score}`;
+      document.getElementById('playAgain').style.display = 'inline-block';
+    }, 900);
+  } else {
+    phase = 'aiming';
+    const msg = pts >= 10 ? 'Bullseye! Aim again!' :
+                pts > 0   ? `+${pts} pts! ${shots} shot${shots > 1 ? 's' : ''} left` :
+                            `Missed! ${shots} shot${shots > 1 ? 's' : ''} left`;
+    document.getElementById('msg').textContent = msg;
+  }
+}
+
+// ── Shoot ─────────────────────────────────────────────────────────────────
+function shoot() {
+  if (phase !== 'aiming' || shots <= 0 || !pull) return;
+  const cp = clampedPull();
+  if (!cp || cp.dist < 6) return;
+
+  const aim   = Math.atan2(BOW.y - cp.y, BOW.x - cp.x);
+  const speed = cp.dist * POWER_MULT;
+
+  flying = {
+    x: BOW.x, y: BOW.y,
+    vx: Math.cos(aim) * speed,
+    vy: Math.sin(aim) * speed,
+    angle: aim,
+  };
+
+  shots--;
+  syncDots();
+  phase    = 'flying';
+  dragging = false;
+  pull     = null;
+  requestAnimationFrame(stepFlight);
+}
+
+// ── Input ─────────────────────────────────────────────────────────────────
+function canvasPos(e) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) * (W / r.width),
+    y: (e.clientY - r.top)  * (H / r.height),
+  };
+}
+
+canvas.addEventListener('mousedown', e => {
+  if (phase !== 'aiming' || shots <= 0) return;
+  const p = canvasPos(e);
+  const dx = p.x - BOW.x, dy = p.y - BOW.y;
+  if (Math.sqrt(dx * dx + dy * dy) < 75) {
+    dragging = true; pull = p; draw();
+  }
+});
+
+canvas.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  pull = canvasPos(e); draw();
+});
+
+canvas.addEventListener('mouseup', e => {
+  if (!dragging) return;
+  pull = canvasPos(e);
+  dragging = false;
+  shoot();
+});
+
+canvas.addEventListener('mouseleave', () => {
+  if (dragging) { dragging = false; pull = null; draw(); }
+});
+
+// Touch
+function fakeMouseEvent(type, touch) {
+  canvas.dispatchEvent(new MouseEvent(type, { clientX: touch.clientX, clientY: touch.clientY }));
+}
+canvas.addEventListener('touchstart', e => { e.preventDefault(); fakeMouseEvent('mousedown', e.touches[0]); }, { passive: false });
+canvas.addEventListener('touchmove',  e => { e.preventDefault(); fakeMouseEvent('mousemove', e.touches[0]); }, { passive: false });
+canvas.addEventListener('touchend',   e => { e.preventDefault(); fakeMouseEvent('mouseup', e.changedTouches[0]); }, { passive: false });
+
+document.getElementById('playAgain').addEventListener('click', init);
+
+// ── Start ─────────────────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
