@@ -1,491 +1,1132 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Archery</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background: #0d1117;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      font-family: Georgia, serif;
-      color: #f0e6d3;
-      user-select: none;
-    }
-    h1 {
-      font-size: 2rem;
-      letter-spacing: 6px;
-      color: #d4a843;
-      margin-bottom: 14px;
-    }
-    #hud {
-      display: flex;
-      align-items: center;
-      gap: 32px;
-      margin-bottom: 10px;
-      font-size: 1.1rem;
-    }
-    .dots { display: flex; gap: 8px; }
-    .dot {
-      width: 14px; height: 14px;
-      border-radius: 50%;
-      background: #d4a843;
-      border: 2px solid #f0e6d3;
-      transition: background 0.2s, border-color 0.2s;
-    }
-    .dot.used { background: transparent; border-color: #444; }
-    canvas {
-      display: block;
-      cursor: crosshair;
-      border-radius: 6px;
-      box-shadow: 0 0 40px rgba(0,0,0,0.6);
-    }
-    #msg {
-      margin-top: 12px;
-      font-size: 1.25rem;
-      min-height: 2rem;
-      color: #d4a843;
-      letter-spacing: 1px;
-    }
-    #playAgain {
-      display: none;
-      margin-top: 12px;
-      padding: 10px 32px;
-      font-size: 1.05rem;
-      font-family: Georgia, serif;
-      background: #7a1010;
-      border: 2px solid #d4a843;
-      color: #f0e6d3;
-      border-radius: 4px;
-      cursor: pointer;
-      letter-spacing: 3px;
-    }
-    #playAgain:hover { background: #9c1515; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HIPAA Quest — Retro RPG</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: #0a0a0a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  font-family: 'Courier New', monospace;
+  overflow: hidden;
+  user-select: none;
+}
+
+#wrap { position: relative; display: inline-block; }
+
+#hud {
+  width: 640px;
+  background: #071407;
+  border: 3px solid #22c55e;
+  border-bottom: none;
+  padding: 5px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #22c55e;
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+
+.hud-hp { display:flex; align-items:center; gap:5px; }
+.hp-bar { width:80px; height:10px; background:#111; border:1px solid #22c55e; }
+.hp-fill { height:100%; background:#22c55e; transition: width 0.3s; }
+
+#gameCanvas {
+  display: block;
+  border: 3px solid #22c55e;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* ── Title ── */
+#titleScreen {
+  position: absolute; top: 0; left: 0; width: 640px; height: 510px;
+  background: #030a03;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 500;
+}
+.t-logo {
+  color: #22c55e; font-size: 11px; line-height: 1.5;
+  white-space: pre; text-align: center;
+  text-shadow: 0 0 12px #22c55e;
+  margin-bottom: 6px;
+}
+.t-title { color: #facc15; font-size: 30px; font-weight: bold; letter-spacing: 4px;
+  text-shadow: 0 0 18px #facc15, 3px 3px 0 #92400e; margin-bottom: 4px; }
+.t-sub { color: #22c55e; font-size: 12px; letter-spacing: 2px; margin-bottom: 22px; }
+.t-info { color: #666; font-size: 9px; line-height: 2.2; text-align: center; margin-bottom: 18px; }
+.t-info span { color: #ef4444; }
+.blink { color: #fff; font-size: 12px; letter-spacing: 2px; animation: blink 1s infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* ── Battle ── */
+#battleOverlay {
+  display: none;
+  position: absolute; top: 0; left: 0; width: 640px; height: 510px;
+  background: rgba(0,0,0,0.93);
+  flex-direction: column; align-items: center; justify-content: center;
+  padding: 14px; z-index: 200;
+}
+#battleOverlay.on { display: flex; }
+
+.b-head {
+  color: #ef4444; font-size: 13px; font-weight: bold; letter-spacing: 2px;
+  margin-bottom: 10px; text-shadow: 0 0 8px #ef4444;
+  animation: pulse 1s infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.65} }
+
+.b-box {
+  background: #071407; border: 3px solid #22c55e;
+  padding: 14px; width: 100%; max-width: 590px;
+}
+.b-mob-row { display:flex; align-items:center; gap:14px; margin-bottom:12px;
+  padding-bottom:10px; border-bottom:2px solid #0d2a0d; }
+.b-mob-name { color:#facc15; font-size:14px; font-weight:bold; margin-bottom:5px; }
+.b-mob-desc { color:#5a8a5a; font-size:8px; line-height:1.7; }
+
+.b-qlabel { color:#888; font-size:8px; margin-bottom:5px; }
+.b-question {
+  color:#fff; font-size:11px; line-height:1.8;
+  padding:10px; background:#010a01; border:1px solid #1a4a1a; margin-bottom:10px;
+}
+
+.b-timer-row { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+.b-tlabel { color:#888; font-size:8px; }
+#bTimer { font-size:26px; font-weight:bold; color:#22c55e; }
+#bTimer.warn { color:#ef4444; animation:blink .4s infinite; }
+
+.b-bar { height:6px; background:#111; border:1px solid #22c55e; margin-bottom:10px; }
+.b-bar-fill { height:100%; background:#22c55e; transition:width .1s linear; }
+.b-bar-fill.warn { background:#ef4444; }
+
+#answerInput {
+  background:#01050001; border:2px solid #22c55e; color:#22c55e;
+  font-family:'Courier New',monospace; font-size:12px; padding:9px;
+  width:100%; resize:vertical; min-height:66px; outline:none;
+}
+#answerInput:focus { border-color:#86efac; box-shadow:0 0 8px rgba(34,197,94,.3); }
+
+.b-btns { display:flex; gap:8px; margin-top:9px; }
+.btn {
+  font-family:'Courier New',monospace; font-weight:bold; padding:9px 18px;
+  cursor:pointer; border:none; font-size:10px; letter-spacing:1px;
+}
+.btn-g { background:#22c55e; color:#030a03; }
+.btn-g:hover { background:#16a34a; }
+.btn-d { background:#0d2a0d; color:#22c55e; border:2px solid #22c55e; }
+.btn-d:hover { background:#071407; }
+
+/* ── Result ── */
+#resultOverlay {
+  display: none;
+  position: absolute; top: 0; left: 0; width: 640px; height: 510px;
+  background: rgba(0,0,0,0.97);
+  flex-direction: column; align-items: center; justify-content: center;
+  padding: 14px; z-index: 300; overflow-y: auto;
+}
+#resultOverlay.on { display: flex; }
+
+.r-box { background:#071407; border:3px solid #22c55e; padding:18px; width:100%; max-width:590px; }
+.r-title { font-size:16px; font-weight:bold; text-align:center; margin-bottom:14px; }
+.r-ok { color:#22c55e; text-shadow:0 0 10px #22c55e; }
+.r-fail { color:#ef4444; text-shadow:0 0 10px #ef4444; }
+.r-label { color:#facc15; font-size:8px; font-weight:bold; margin-bottom:5px; margin-top:12px; }
+.r-player { color:#a5b4fc; font-size:9px; line-height:2; padding:9px; background:#00000a; border-left:3px solid #4444ff; font-style:italic; }
+.r-ref { color:#86efac; font-size:9px; line-height:2; padding:9px; background:#010a01; border-left:3px solid #22c55e; }
+.r-none { color:#555; }
+
+/* ── Game Over ── */
+#goScreen {
+  display: none;
+  position: absolute; top:0; left:0; width:640px; height:510px;
+  background:#0a0000;
+  flex-direction: column; align-items:center; justify-content:center; z-index:400;
+}
+#goScreen.on { display: flex; }
+.go-title { color:#ef4444; font-size:32px; font-weight:bold; letter-spacing:4px;
+  text-shadow:0 0 20px #ef4444, 2px 2px 0 #7f1d1d; margin-bottom:8px; }
+
+/* ── Win Screen ── */
+#winScreen {
+  display: none;
+  position: absolute; top:0; left:0; width:640px; height:510px;
+  background:#001a00;
+  flex-direction: column; align-items:center; justify-content:center;
+  padding:20px; z-index:400;
+}
+#winScreen.on { display: flex; }
+.win-title { color:#22c55e; font-size:28px; font-weight:bold; letter-spacing:3px;
+  text-shadow:0 0 20px #22c55e; margin-bottom:8px; }
+
+.score-txt { color:#facc15; font-size:15px; margin-bottom:16px; }
+.sub-txt { color:#4ade80; font-size:9px; text-align:center; line-height:2; max-width:420px; margin-bottom:18px; }
+</style>
 </head>
 <body>
-  <h1>ARCHERY</h1>
+<div id="wrap">
+  <!-- HUD -->
   <div id="hud">
-    <div class="dots" id="dots">
-      <div class="dot" id="d0"></div>
-      <div class="dot" id="d1"></div>
-      <div class="dot" id="d2"></div>
+    <div style="color:#facc15">⚕ HIPAA QUEST</div>
+    <div class="hud-hp">
+      HP:&nbsp;<div class="hp-bar"><div class="hp-fill" id="hpFill" style="width:100%"></div></div>
+      <span id="hpTxt">5/5</span>
     </div>
-    <span>Score: <strong id="scoreEl">0</strong></span>
+    <div>SCORE:&nbsp;<span id="scoreTxt" style="color:#facc15">0</span></div>
+    <div>DEFEATED:&nbsp;<span id="defTxt" style="color:#fb923c">0/13</span></div>
   </div>
-  <canvas id="c" width="900" height="480"></canvas>
-  <div id="msg">Click near the bow and drag back to aim</div>
-  <button id="playAgain">PLAY AGAIN</button>
+
+  <!-- Canvas -->
+  <canvas id="gameCanvas" width="640" height="480"></canvas>
+
+  <!-- Title Screen -->
+  <div id="titleScreen">
+    <div class="t-logo">
+ ╔══════════════════════════════╗
+ ║  ██╗  ██╗██╗██████╗  █████╗  ║
+ ║  ██║  ██║██║██╔══██╗██╔══██╗ ║
+ ║  ███████║██║██████╔╝███████║ ║
+ ║  ██╔══██║██║██╔═══╝ ██╔══██║ ║
+ ║  ██║  ██║██║██║     ██║  ██║ ║
+ ║  ╚═╝  ╚═╝╚═╝╚═╝     ╚═╝  ╚═╝ ║
+ ╚══════════════════════════════╝</div>
+    <div class="t-title">HIPAA QUEST</div>
+    <div class="t-sub">RETRO COMPLIANCE RPG</div>
+    <div class="t-info">
+      ARROWS / WASD — Move your character<br>
+      Avoid the <span>HIPAA Monsters</span> roaming the world!<br>
+      When caught, answer their questions within <span>10 SECONDS</span><br>
+      or lose a Heart ♥&nbsp;&nbsp;•&nbsp;&nbsp;Defeat all <span>13</span> monsters to WIN!<br>
+      Press <span>CTRL+ENTER</span> or click SUBMIT to answer
+    </div>
+    <div class="blink">▶  PRESS ENTER TO START  ◀</div>
+  </div>
+
+  <!-- Battle Overlay -->
+  <div id="battleOverlay">
+    <div class="b-head">⚔&nbsp; A WILD ENCOUNTER! &nbsp;⚔</div>
+    <div class="b-box">
+      <div class="b-mob-row">
+        <canvas id="mobCanvas" width="80" height="80" style="border:2px solid #22c55e;image-rendering:pixelated;flex-shrink:0;"></canvas>
+        <div>
+          <div class="b-mob-name" id="bMobName">COMPLIANCE CREEP</div>
+          <div class="b-mob-desc" id="bMobDesc">A creature born from regulatory confusion</div>
+        </div>
+      </div>
+      <div class="b-qlabel">⚡ HIPAA CHALLENGE:</div>
+      <div class="b-question" id="bQuestion">Loading…</div>
+      <div class="b-timer-row">
+        <span class="b-tlabel">TIME REMAINING:</span>
+        <span id="bTimer">10</span>
+      </div>
+      <div class="b-bar"><div class="b-bar-fill" id="bBarFill" style="width:100%"></div></div>
+      <textarea id="answerInput" placeholder="Type your answer here… (CTRL+ENTER to submit quickly!)"></textarea>
+      <div class="b-btns">
+        <button class="btn btn-g" id="submitBtn">⚡ SUBMIT ANSWER</button>
+        <button class="btn btn-d" id="skipBtn">✗ SKIP (lose ♥)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result Overlay -->
+  <div id="resultOverlay">
+    <div class="r-box">
+      <div class="r-title" id="rTitle">ANSWERED!</div>
+      <div class="r-label">✦ YOUR ANSWER:</div>
+      <div class="r-player" id="rPlayerAns"></div>
+      <div class="r-label">✦ REFERENCE ANSWER:</div>
+      <div class="r-ref" id="rRefAns"></div>
+      <div class="b-btns" style="margin-top:16px;justify-content:center">
+        <button class="btn btn-g" id="continueBtn" style="font-size:12px;padding:11px 28px">▶ CONTINUE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over -->
+  <div id="goScreen">
+    <div class="go-title">GAME OVER</div>
+    <div class="score-txt">FINAL SCORE: <span id="goScore" style="color:#22c55e">0</span></div>
+    <div style="color:#666;font-size:9px;margin-bottom:22px">Compliance is not optional!</div>
+    <button class="btn btn-g" id="restartBtn" style="font-size:12px;padding:12px 30px">↺ TRY AGAIN</button>
+  </div>
+
+  <!-- Win Screen -->
+  <div id="winScreen">
+    <div class="win-title">🏆 YOU WIN! 🏆</div>
+    <div style="color:#facc15;font-size:13px;margin-bottom:6px">ALL 13 MONSTERS DEFEATED!</div>
+    <div class="score-txt">FINAL SCORE: <span id="winScore" style="color:#facc15">0</span></div>
+    <div class="sub-txt">Congratulations, HIPAA Champion!<br>
+    You've proven your compliance knowledge.<br>
+    You're ready to tackle real regulatory challenges!</div>
+    <button class="btn btn-g" id="winRestartBtn" style="font-size:12px;padding:12px 30px">▶ PLAY AGAIN</button>
+  </div>
+</div>
 
 <script>
-const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
-const W = canvas.width, H = canvas.height;
+// ═══════════════════════════════════════════════════════════
+//  HIPAA QUEST  —  Retro Compliance RPG
+// ═══════════════════════════════════════════════════════════
 
-// ── Layout ────────────────────────────────────────────────────────────────
-const BOW   = { x: 130, y: 238 };
-const TGT   = { x: 710, y: 220 };
-const GROUND_Y = H * 0.68;
-
-const MAX_PULL   = 115;
-const POWER_MULT = 0.175;
-const GRAVITY    = 0.19;
-const HIT_ZONE   = 90;   // outermost ring radius
-
-// ── Target rings (outer → inner) ─────────────────────────────────────────
-const RINGS = [
-  { r: 90, fill: '#f5f5f5', pts: 1 },
-  { r: 72, fill: '#e02020', pts: 3 },
-  { r: 54, fill: '#f5f5f5', pts: 5 },
-  { r: 36, fill: '#e02020', pts: 7 },
-  { r: 18, fill: '#f5f5f5', pts: 9 },
-  { r:  7, fill: '#f5c518', pts: 10 },
+// ── QUESTIONS & ANSWERS ──────────────────────────────────
+const QA = [
+  {
+    mobName: "COMPLIANCE CREEP",
+    mobDesc: "Born from regulatory confusion\nand unanswered emails",
+    mobColor: '#4ade80', mobType: 'slime',
+    question: "What does it mean to be HIPAA compliant?",
+    answer: `HIPAA compliance means your organization meets ALL requirements of the Health Insurance Portability and Accountability Act:\n\n• Administrative Safeguards: policies, procedures, workforce training, access management, risk analysis\n• Physical Safeguards: facility access controls, workstation security, device & media controls\n• Technical Safeguards: encryption (at rest & in transit), audit logs, access controls, MFA, auto-logoff\n• Privacy Rule compliance: minimum necessary use/disclosure of PHI, patient rights\n• Business Associate Agreements (BAAs) signed with every vendor touching PHI\n• Annual Risk Assessment documenting threats, vulnerabilities, and mitigations\n• Breach Notification Policy with 60-day reporting window\n\nCompliance is ONGOING — not a one-time checkbox. It requires annual reviews and continuous monitoring!`
+  },
+  {
+    mobName: "AUDIT APPARITION",
+    mobDesc: "Haunts companies without\na proper risk assessment",
+    mobColor: '#c084fc', mobType: 'ghost',
+    question: "Am I HIPAA compliant?",
+    answer: `To determine if you're HIPAA compliant, you must conduct a formal assessment:\n\n1. Security Risk Analysis (SRA) — identify all PHI locations, assess vulnerabilities and threats\n2. Review all security policies & procedures for completeness\n3. Verify staff training is current and fully documented\n4. Audit your BAA inventory — every vendor handling PHI needs one signed\n5. Test technical controls: encryption, access logs, MFA, automatic logoff\n6. Review physical security measures at all locations\n7. Confirm breach notification procedures are in place and practiced\n\nWithout a formal assessment you CANNOT assume compliance — most organizations are surprised by the gaps they find. Schedule a compliance review BEFORE handling any PHI. We offer gap analysis reports with prioritized remediation roadmaps.`
+  },
+  {
+    mobName: "PRICE PHANTASM",
+    mobDesc: "Materializes whenever someone\nasks about compliance costs",
+    mobColor: '#facc15', mobType: 'demon',
+    question: "What is the cost of HIPAA compliance?",
+    answer: `HIPAA compliance costs scale with organization size:\n\n• Solo/micro practice (1–5 people): $3,000–$10,000 to set up\n• Small company (5–50 people): $10,000–$50,000 initial\n• Mid-size organization: $50,000–$200,000+\n• Enterprise: $200,000+/year ongoing\n\nOngoing annual costs typically include:\n• Staff training: $1,000–$10,000/year\n• Compliance platform (Vanta, Drata, etc.): $3,000–$50,000/year\n• Security tooling (SIEM, endpoint protection): $3,000–$30,000/year\n• Annual Risk Assessment: $2,000–$15,000\n\n⚠️ THE MATH IS CLEAR: Non-compliance fines run $100–$50,000 PER violation, up to $1.9M per year per violation category. A single breach can cost millions plus mandatory public notification. Compliance is always cheaper than the alternative.`
+  },
+  {
+    mobName: "PROCESS POLTERGEIST",
+    mobDesc: "Disrupts workflows without\ndocumented procedures",
+    mobColor: '#60a5fa', mobType: 'ghost',
+    question: "What is the process to become HIPAA compliant?",
+    answer: `The 7-Step Path to HIPAA Compliance:\n\nStep 1 — RISK ANALYSIS: Identify all PHI you create, receive, maintain, or transmit. Map data flows, document threats and vulnerabilities, assess current controls.\n\nStep 2 — POLICIES & PROCEDURES: Write (or adopt) comprehensive Security and Privacy policies. Must be written, approved, and accessible.\n\nStep 3 — TECHNICAL SAFEGUARDS: Enable encryption (data at rest AND in transit), implement access controls with unique user IDs, set up audit logging, configure MFA and automatic logoff.\n\nStep 4 — PHYSICAL SAFEGUARDS: Secure facility access, enforce workstation use policies, establish device and media disposal procedures.\n\nStep 5 — WORKFORCE TRAINING: Train ALL staff who handle PHI. Document completion dates. Repeat annually and for new hires.\n\nStep 6 — BUSINESS ASSOCIATE AGREEMENTS: Sign BAAs with EVERY vendor, contractor, and cloud provider that can access PHI. No exceptions.\n\nStep 7 — BREACH NOTIFICATION PLAN: Establish procedures to detect, contain, investigate, and report breaches within 60 days.\n\nThen: DOCUMENT EVERYTHING and review the whole program annually!`
+  },
+  {
+    mobName: "BUDGET BEAST",
+    mobDesc: "Appears when compliance costs\nseem too overwhelming",
+    mobColor: '#f87171', mobType: 'troll',
+    question: "What if HIPAA compliance is too expensive?",
+    answer: `I hear you — cost is a very real concern. Here are smart ways to manage it:\n\n💡 PHASED APPROACH: Start with highest-risk requirements first (encryption, BAAs, basic policies). You don't have to do everything in one sprint.\n\n💡 USE FREE CLOUD BAAs: AWS, Azure, and Google Cloud all provide HIPAA BAAs at no extra charge. Their infrastructure handles a large chunk of technical safeguards automatically.\n\n💡 COMPLIANCE PLATFORMS: Tools like Vanta, Drata, or Tugboat Logic bundle many requirements for $200–$500/month — far cheaper than hiring a consultant for everything.\n\n💡 FREE HHS RESOURCES: HHS.gov provides free templates, guidance, and a Security Risk Assessment tool (SRA Tool) at no cost.\n\n💡 BUILD IT INTO PRICING: In healthcare, compliance is simply a cost of doing business. Factor it into your service rates — customers in healthcare expect and pay for compliant vendors.\n\n⚠️ THE REAL RISK: A single OCR enforcement action or breach will cost you 10x–100x what compliance would have cost. "Too expensive to comply" is always more expensive in the long run.`
+  },
+  {
+    mobName: "STARTUP SPECTER",
+    mobDesc: "Haunts early-stage companies\ntrying to skip compliance",
+    mobColor: '#2dd4bf', mobType: 'ghost',
+    question: "What if I'm a startup and can't afford HIPAA compliance?",
+    answer: `Being a startup doesn't exempt you from HIPAA — but there ARE smart, low-cost paths:\n\n✅ MINIMUM VIABLE COMPLIANCE (achievable in days, mostly free):\n• Risk Assessment using HHS's free SRA Tool (hhs.gov)\n• Basic Security Policy — free templates widely available\n• Staff Training — free HHS resources and YouTube courses\n• BAAs with cloud vendors — AWS/Azure/GCP all provide for free\n• Enable encryption — often built into your cloud services already\n\n✅ LOW-COST OPTIONS:\n• Many compliance SaaS tools offer startup pricing at $150–$300/month\n• Community health law clinics can help with legal documents\n• HIPAA consultants charge $100–$300/hr for targeted help\n\n✅ STARTUP ADVANTAGE: Being HIPAA-ready from day one makes you MORE fundable (healthcare VCs check this), closes enterprise deals faster, and is a genuine competitive differentiator.\n\n⚠️ BOTTOM LINE: If you truly cannot afford minimum compliance right now, do NOT handle PHI until you can. Store no PHI, process no PHI, store it all de-identified. Build compliance in from the first dollar.`
+  },
+  {
+    mobName: "TRIAL TROLL",
+    mobDesc: "Tries to offer 'free trials'\nof mandatory federal law",
+    mobColor: '#fb923c', mobType: 'troll',
+    question: "Can I get a free trial and try HIPAA compliance for just a couple of weeks?",
+    answer: `I appreciate the question, and I want to be direct:\n\n⚠️ HIPAA is FEDERAL LAW — not a product or subscription you can trial.\n\nIf your organization handles Protected Health Information (PHI), you must be compliant from day one. There is NO grace period, NO trial window, and NO temporary exemption in the statute.\n\n🔍 WHAT YOU CAN TRIAL:\n• Most compliance platforms (Vanta, Drata, Secureframe) offer 14–30 day free trials\n• You can trial our compliance assessment service risk-free\n• You can implement core requirements this week at essentially zero cost:\n  - Enable encryption on your cloud storage (free)\n  - Sign BAAs with your cloud providers (free)\n  - Draft a basic Security Policy (free templates online)\n  - Train your team with HHS free materials (free)\n\n✅ THINK OF IT THIS WAY: HIPAA compliance is like wearing a seatbelt — there's no "try it for two weeks." Once you're on the road with PHI, you must comply. The good news: the minimum bar is achievable quickly and cheaply. Let's talk about getting you there.`
+  },
+  {
+    mobName: "DISCOUNT DAEMON",
+    mobDesc: "Offers suspicious deals on\nmandatory compliance requirements",
+    mobColor: '#f472b6', mobType: 'demon',
+    question: "Can I get half off the first year of HIPAA compliance?",
+    answer: `Transparency first — let me explain how this actually works:\n\n⚠️ HIPAA itself has no price — it is a law. What costs money are the tools, consultants, and internal resources you use to ACHIEVE compliance.\n\n💰 WHERE REAL DISCOUNTS EXIST:\n• Compliance software vendors frequently offer 20–40% off for annual contracts vs. monthly\n• Many offer explicit startup or early-stage pricing — ask for it directly\n• Non-profit and academic discounts are common\n• Bundling multiple services with one vendor reduces total spend significantly\n\n🤝 HOW TO NEGOTIATE EFFECTIVELY:\n• Commit to a 1-year contract upfront — vendors discount heavily for commitment\n• Ask for a startup/seed-stage pricing tier (many have it unpublished)\n• Request a scope-limited assessment first to understand what you actually need before buying everything\n• Compare 3–4 vendors; pricing varies 2x–5x for equivalent services\n\n✅ ROI PERSPECTIVE: A healthcare enterprise contract worth $200K/year will require your HIPAA certification. The compliance investment to unlock that revenue is typically 5–10% of the contract value. Frame it as revenue enablement, not pure cost.`
+  },
+  {
+    mobName: "PAYMENT PHANTOM",
+    mobDesc: "Seeks those looking for\nconvenient compliance loopholes",
+    mobColor: '#a5b4fc', mobType: 'ghost',
+    question: "Can I pay for one month of compliance, then come back a year later for a discount?",
+    answer: `I have to be very direct here because this thinking creates serious legal exposure:\n\n🚨 HIPAA COMPLIANCE IS A CONTINUOUS OBLIGATION — NOT A MONTHLY SUBSCRIPTION.\n\nIf you handle PHI, you must be compliant EVERY SINGLE DAY. Gaps aren't "off months" — they are violations:\n\n❌ WHY THIS DOESN'T WORK:\n• OCR (HHS Office for Civil Rights) enforces violations retroactively — from when they BEGAN\n• Fines apply to the entire period of non-compliance, not just when discovered\n• "We intended to fix it" is not a legal defense\n• A breach during an "off month" carries the same liability as any other breach\n• Criminal charges apply for willful neglect ($50K–$250K + potential imprisonment)\n\n✅ IF COST IS THE REAL ISSUE, THE RIGHT CONVERSATION IS:\n• What is the minimum viable compliance package for your current risk level?\n• Which requirements can be met with free tools vs. paid tools?\n• Can we phase implementation to match your cash flow?\n• Should you pause PHI handling until you can afford full compliance?\n\nLet's find a continuously affordable approach — because the only safe compliance is continuous compliance.`
+  },
+  {
+    mobName: "REQUIREMENT WRAITH",
+    mobDesc: "Confuses organizations about\nwhat compliance actually requires",
+    mobColor: '#34d399', mobType: 'ghost',
+    question: "What do I need to be HIPAA compliant?",
+    answer: `Complete HIPAA Compliance Checklist:\n\n📋 ADMINISTRATIVE SAFEGUARDS:\n☐ Annual Security Risk Analysis (SRA) — written and documented\n☐ Risk Management Plan with remediation timeline\n☐ Sanction Policy for workforce violations\n☐ Contingency Plan (backup, disaster recovery, emergency access)\n☐ Business Associate Agreements with ALL vendors touching PHI\n☐ Workforce Training records (annual, documented)\n☐ Security Awareness Program\n☐ HIPAA Privacy Officer and Security Officer designated\n\n🔧 TECHNICAL SAFEGUARDS:\n☐ Unique User IDs and authentication\n☐ Multi-Factor Authentication (MFA)\n☐ Encryption at rest and in transit (AES-256 / TLS 1.2+)\n☐ Audit logs with regular review\n☐ Automatic session logoff\n☐ Integrity controls (data hasn't been altered improperly)\n☐ Emergency access procedure\n\n🏢 PHYSICAL SAFEGUARDS:\n☐ Facility access controls (badges, locks, logs)\n☐ Workstation Use Policy and physical security\n☐ Device and media disposal procedures\n☐ Screen privacy controls in visible areas\n\n📄 DOCUMENTATION:\n☐ All of the above in writing, dated, version-controlled\n☐ Training completion records\n☐ Incident response logs\n☐ BAA inventory\n☐ Annual review documentation`
+  },
+  {
+    mobName: "AUDIT AVENGER",
+    mobDesc: "Seeks those who haven't had\ntheir systems independently checked",
+    mobColor: '#fb923c', mobType: 'slime',
+    question: "Will you check if we're HIPAA compliant?",
+    answer: `Absolutely — and you should get this done before handling any PHI. Here's what a thorough compliance check covers:\n\n🔍 PHASE 1 — DOCUMENTATION AUDIT:\n• Review existing policies & procedures for completeness and currency\n• Verify written Risk Assessment exists and is adequate\n• Check training records for all staff handling PHI\n• Audit BAA inventory for completeness\n\n🔍 PHASE 2 — TECHNICAL CONTROLS ASSESSMENT:\n• Test encryption (storage systems, databases, email, file transfers)\n• Review access control configurations and user management\n• Analyze audit log coverage and review frequency\n• Assess network security (firewall configs, segmentation, monitoring)\n• Review cloud environment configurations\n• Test MFA implementation\n\n🔍 PHASE 3 — PHYSICAL REVIEW:\n• Facility access controls walkthrough\n• Workstation security assessment\n• Device inventory and disposal procedures\n\n🔍 PHASE 4 — GAP ANALYSIS REPORT:\n• Findings with Critical / High / Medium / Low severity ratings\n• Prioritized remediation roadmap with time and cost estimates\n• Compliance maturity score\n\nMost organizations find 5–20 gaps — that's completely normal and fixable. When would you like to schedule?`
+  },
+  {
+    mobName: "TEAM CHECK TROLL",
+    mobDesc: "Questions whether an outside\nteam can verify your compliance",
+    mobColor: '#a3e635', mobType: 'troll',
+    question: "Can someone on your team check to see if we're HIPAA compliant?",
+    answer: `Yes — and having an EXTERNAL party check is actually a HIPAA best practice (internal teams have blind spots and conflicts of interest). Here's how it works:\n\n👥 WHAT OUR REVIEW COVERS:\n• Full documentation audit (policies, Risk Assessment, training records, BAAs)\n• Technical controls testing (encryption, access logs, MFA, network)\n• Staff interviews about actual day-to-day procedures vs. written policies\n• Physical security walkthrough\n• Vendor/BAA inventory review\n• Detailed gap analysis with remediation roadmap\n\n⏱️ TYPICAL TIMELINES:\n• Micro company (< 10 employees): 3–5 business days\n• Small company (10–50 employees): 1–2 weeks\n• Mid-size (50–500 employees): 2–4 weeks\n• Enterprise: 4–8 weeks\n\n📊 DELIVERABLES YOU RECEIVE:\n• Executive summary (non-technical, suitable for board/investors)\n• Detailed technical findings report\n• Prioritized remediation roadmap with cost estimates\n• HIPAA compliance maturity score\n• Ongoing monitoring recommendations\n\n✅ PRO TIP: Do the review BEFORE going to market with a healthcare product — investors and enterprise buyers will ask for this documentation.`
+  },
+  {
+    mobName: "PHI PHANTOM",
+    mobDesc: "The most dangerous monster —\ntempts companies to handle PHI early",
+    mobColor: '#ef4444', mobType: 'demon',
+    question: "Can we touch PHI information first and then become HIPAA compliant in the future?",
+    answer: `🚨 THIS IS THE MOST SERIOUS HIPAA RISK I CAN WARN YOU ABOUT. 🚨\n\nHandling PHI without required safeguards in place IS a HIPAA violation — full stop.\n\n❌ WHY "COMPLY LATER" IS CATASTROPHIC:\n• OCR enforces violations from when they BEGAN — all prior PHI handling is exposed\n• There is NO statute of limitations for willful neglect\n• "We intended to comply" is explicitly NOT a defense recognized under HIPAA\n• Any breach during the non-compliant period triggers mandatory public breach notification\n• Criminal charges: up to $250,000 in fines + 10 years imprisonment for knowing misuse\n\n🔴 REAL ENFORCEMENT EXAMPLES:\n• A practice fined $6.8M for delaying their Risk Assessment\n• Startups have received multi-million dollar fines for "we'll fix it later" approaches\n• Breach notification to thousands of patients destroys early-stage companies\n\n✅ THE CORRECT SEQUENCE (can be done in 1–2 weeks at low cost):\n1. Sign BAAs with your cloud providers (1 day — free)\n2. Enable encryption on all storage (1 day — often already available)\n3. Write a basic Security Policy (1–2 days — free templates)\n4. Train your team (1 day — free HHS resources)\n5. Conduct initial Risk Assessment (2–5 days — free HHS tool)\n\nTHEN start touching PHI. Please reach out immediately — we can help you achieve minimum viable compliance very quickly.`
+  }
 ];
 
-// ── State ─────────────────────────────────────────────────────────────────
-let shots, score, phase, landed, flying;
-let dragging = false, pull = null;
-let popups = [];   // { x, y, text, life }
+// ── TILE CONSTANTS ─────────────────────────────────────────
+const T = { GRASS:0, TREE:1, BUSH:2, WATER:3, PATH:4, TALL:5, FLOWER:6, SAND:7 };
+const TS = 32; // tile size px
+const MAP_W = 52, MAP_H = 42;
+const CAM_W = 640, CAM_H = 480;
+const CAM_COLS = Math.ceil(CAM_W / TS) + 2;
+const CAM_ROWS = Math.ceil(CAM_H / TS) + 2;
 
-function init() {
-  shots   = 3;
-  score   = 0;
-  phase   = 'aiming';
-  landed  = [];
-  flying  = null;
-  dragging = false;
-  pull    = null;
-  popups  = [];
-  document.getElementById('scoreEl').textContent = '0';
-  document.getElementById('msg').textContent = 'Click near the bow and drag back to aim';
-  document.getElementById('playAgain').style.display = 'none';
-  syncDots();
-  draw();
-}
+// ── MAP GENERATION ─────────────────────────────────────────
+function genMap() {
+  const m = Array.from({length:MAP_H}, () => new Uint8Array(MAP_W).fill(T.GRASS));
 
-function syncDots() {
-  for (let i = 0; i < 3; i++)
-    document.getElementById('d' + i).className = 'dot' + (i >= shots ? ' used' : '');
-}
-
-// ── Scoring ───────────────────────────────────────────────────────────────
-function getPoints(dist) {
-  const sorted = [...RINGS].sort((a, b) => a.r - b.r);
-  for (const ring of sorted) if (dist <= ring.r) return ring.pts;
-  return 0;
-}
-
-// ── Drawing helpers ───────────────────────────────────────────────────────
-function drawScene() {
-  // Sky
-  const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-  sky.addColorStop(0, '#0d2340');
-  sky.addColorStop(1, '#3a6b96');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, W, GROUND_Y);
-
-  // Ground
-  const gnd = ctx.createLinearGradient(0, GROUND_Y, 0, H);
-  gnd.addColorStop(0, '#2e5e1a');
-  gnd.addColorStop(1, '#163a0a');
-  ctx.fillStyle = gnd;
-  ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
-
-  // Grass tufts
-  ctx.fillStyle = '#3d7522';
-  for (let x = 10; x < W; x += 22) ctx.fillRect(x, GROUND_Y - 5, 9, 7);
-
-  // Target post
-  ctx.fillStyle = '#5c3312';
-  ctx.fillRect(TGT.x - 7, TGT.y + HIT_ZONE, 14, GROUND_Y - TGT.y - HIT_ZONE);
-  ctx.fillStyle = '#3e2109';
-  ctx.fillRect(TGT.x - 28, GROUND_Y - 2, 56, 10);
-
-  // Distant mountains (atmosphere)
-  ctx.fillStyle = 'rgba(20, 40, 70, 0.4)';
-  ctx.beginPath();
-  ctx.moveTo(0, GROUND_Y);
-  const mpts = [[0,GROUND_Y],[80,GROUND_Y-60],[200,GROUND_Y-110],[350,GROUND_Y-55],[500,GROUND_Y-90],[650,GROUND_Y-40],[W,GROUND_Y-70],[W,GROUND_Y]];
-  for (const [x,y] of mpts) ctx.lineTo(x, y);
-  ctx.fill();
-}
-
-function drawTarget() {
-  // Drop shadow
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.4)';
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetX = 8;
-  ctx.shadowOffsetY = 8;
-  ctx.beginPath();
-  ctx.arc(TGT.x, TGT.y, HIT_ZONE, 0, Math.PI * 2);
-  ctx.fillStyle = '#fff';
-  ctx.fill();
-  ctx.restore();
-
-  // Rings
-  for (const ring of RINGS) {
-    ctx.beginPath();
-    ctx.arc(TGT.x, TGT.y, ring.r, 0, Math.PI * 2);
-    ctx.fillStyle = ring.fill;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+  function fill(x1,y1,x2,y2,t) {
+    for (let y=y1;y<=y2;y++) for (let x=x1;x<=x2;x++)
+      if (y>=0&&y<MAP_H&&x>=0&&x<MAP_W) m[y][x]=t;
+  }
+  function rngFill(x1,y1,x2,y2,t,p) {
+    for (let y=y1;y<=y2;y++) for (let x=x1;x<=x2;x++)
+      if (y>=0&&y<MAP_H&&x>=0&&x<MAP_W&&Math.random()<p) m[y][x]=t;
   }
 
-  // Crosshair lines
-  ctx.save();
-  ctx.strokeStyle = 'rgba(0,0,0,0.12)';
-  ctx.lineWidth = 1;
-  ctx.setLineDash([5, 5]);
-  ctx.beginPath();
-  ctx.moveTo(TGT.x - HIT_ZONE, TGT.y); ctx.lineTo(TGT.x + HIT_ZONE, TGT.y);
-  ctx.moveTo(TGT.x, TGT.y - HIT_ZONE); ctx.lineTo(TGT.x, TGT.y + HIT_ZONE);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.restore();
-}
+  // Solid tree border
+  fill(0,0,MAP_W-1,0,T.TREE); fill(0,MAP_H-1,MAP_W-1,MAP_H-1,T.TREE);
+  fill(0,0,0,MAP_H-1,T.TREE); fill(MAP_W-1,0,MAP_W-1,MAP_H-1,T.TREE);
 
-// Clamp pull to a max distance, preserving direction
-function clampedPull() {
-  if (!pull) return null;
-  const dx = pull.x - BOW.x, dy = pull.y - BOW.y;
-  const dist = Math.sqrt(dx * dx + dy * dy);
-  const clamped = Math.min(dist, MAX_PULL);
-  const angle = Math.atan2(dy, dx);
-  return { x: BOW.x + Math.cos(angle) * clamped, y: BOW.y + Math.sin(angle) * clamped, dist: clamped };
-}
+  // Forest — top-left
+  rngFill(1,1,9,12,T.TREE,0.72);
+  // Forest — top-right
+  rngFill(40,1,50,9,T.TREE,0.68);
+  // Forest — bottom-left
+  rngFill(1,30,11,40,T.TREE,0.65);
+  // Forest — bottom-right
+  rngFill(40,32,50,40,T.TREE,0.70);
+  // Center-right hedge
+  rngFill(42,14,50,28,T.TREE,0.55);
+  // Mid forest
+  rngFill(22,1,32,7,T.TREE,0.55);
 
-function drawBow(px, py) {
-  const bx = BOW.x, by = BOW.y;
+  // Lake top-right (sand shore + water)
+  fill(31,2,43,11,T.SAND);
+  fill(33,3,41,10,T.WATER);
 
-  ctx.save();
-  ctx.translate(bx, by);
+  // Pond centre-left
+  fill(15,24,24,32,T.SAND);
+  fill(17,25,22,31,T.WATER);
 
-  // Outer bow limbs (C-shape opening right)
-  ctx.beginPath();
-  ctx.arc(0, 0, 46, -Math.PI * 0.46, Math.PI * 0.46);
-  ctx.strokeStyle = '#6b3a1f';
-  ctx.lineWidth = 8;
-  ctx.lineCap = 'round';
-  ctx.stroke();
+  // Main horizontal roads
+  fill(1,21,MAP_W-2,21,T.PATH); fill(1,22,MAP_W-2,22,T.PATH);
+  // Main vertical road
+  fill(13,1,13,MAP_H-2,T.PATH); fill(14,1,14,MAP_H-2,T.PATH);
+  // Side road top
+  fill(15,11,MAP_W-2,11,T.PATH); fill(15,12,MAP_W-2,12,T.PATH);
+  // Side road right middle
+  fill(29,11,29,22,T.PATH); fill(30,11,30,22,T.PATH);
 
-  // Grip (darker section)
-  ctx.beginPath();
-  ctx.moveTo(33, -13); ctx.lineTo(33, 13);
-  ctx.strokeStyle = '#3d1f0a';
-  ctx.lineWidth = 11;
-  ctx.stroke();
+  // Tall grass patches
+  const tgAreas = [
+    [8,2,14,8], [16,14,22,19], [24,15,32,20],
+    [34,18,42,25], [3,14,8,20], [20,25,27,31],
+    [36,30,44,38], [8,28,16,35]
+  ];
+  for (const [x1,y1,x2,y2] of tgAreas) rngFill(x1,y1,x2,y2,T.TALL,0.68);
 
-  ctx.restore();
+  // Ensure roads are clear over tall grass
+  fill(1,21,MAP_W-2,22,T.PATH);
+  fill(13,1,14,MAP_H-2,T.PATH);
+  fill(15,11,MAP_W-2,12,T.PATH);
+  fill(29,11,30,22,T.PATH);
 
-  // Bowstring
-  const tipTop = { x: bx + Math.cos(-0.46) * 46, y: by + Math.sin(-0.46) * 46 };
-  const tipBot = { x: bx + Math.cos( 0.46) * 46, y: by + Math.sin( 0.46) * 46 };
+  // Scatter bushes
+  const bushes=[[3,16],[5,18],[7,20],[17,8],[19,9],[26,5],[36,13],[39,21],[37,23],[16,31],[21,33],[26,36],[11,34],[31,33],[43,16],[46,26]];
+  for(const [x,y] of bushes) if(m[y]&&m[y][x]===T.GRASS) m[y][x]=T.BUSH;
 
-  ctx.beginPath();
-  if (px !== null) {
-    ctx.moveTo(tipTop.x, tipTop.y);
-    ctx.lineTo(px, py);
-    ctx.lineTo(tipBot.x, tipBot.y);
-  } else {
-    ctx.moveTo(tipTop.x, tipTop.y);
-    ctx.quadraticCurveTo(tipTop.x + 3, by, tipBot.x, tipBot.y);
+  // Scatter flowers
+  for(let i=0;i<60;i++){
+    const x=1+Math.floor(Math.random()*(MAP_W-2));
+    const y=1+Math.floor(Math.random()*(MAP_H-2));
+    if(m[y][x]===T.GRASS) m[y][x]=T.FLOWER;
   }
-  ctx.strokeStyle = '#ddd';
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
+
+  return m;
 }
 
-function drawArrow(x, y, angle, alpha) {
-  ctx.save();
-  ctx.globalAlpha = alpha ?? 1;
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-
-  const L = 56;
-  // Shaft
-  ctx.beginPath();
-  ctx.moveTo(-L * 0.38, 0); ctx.lineTo(L * 0.62, 0);
-  ctx.strokeStyle = '#8b6914';
-  ctx.lineWidth = 2.8;
-  ctx.lineCap = 'butt';
-  ctx.stroke();
-
-  // Arrowhead
-  ctx.beginPath();
-  ctx.moveTo(L * 0.62, 0);
-  ctx.lineTo(L * 0.62 - 14, -5);
-  ctx.lineTo(L * 0.62 - 14,  5);
-  ctx.closePath();
-  ctx.fillStyle = '#999';
-  ctx.fill();
-
-  // Fletching
-  for (const sy of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(-L * 0.38, 0);
-    ctx.lineTo(-L * 0.38 - 13, sy * 9);
-    ctx.lineTo(-L * 0.38 + 6, 0);
-    ctx.closePath();
-    ctx.fillStyle = '#cc2020';
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawPowerBar(dist) {
-  const pct = dist / MAX_PULL;
-  const bx = 18, by = 20, bw = 130, bh = 14;
-
-  ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.beginPath(); ctx.roundRect(bx - 3, by - 3, bw + 6, bh + 6, 5); ctx.fill();
-
-  const col = pct < 0.45 ? '#44cc44' : pct < 0.78 ? '#d4a843' : '#cc3300';
-  ctx.fillStyle = col;
-  ctx.fillRect(bx, by, bw * pct, bh);
-  ctx.strokeStyle = '#888'; ctx.lineWidth = 1;
-  ctx.strokeRect(bx, by, bw, bh);
-
-  ctx.fillStyle = '#fff'; ctx.font = '11px Arial';
-  ctx.fillText('POWER', bx + bw + 8, by + 11);
-}
-
-function drawPopups() {
-  for (const p of popups) {
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, p.life / 40);
-    ctx.font = 'bold 22px Georgia';
-    ctx.fillStyle = p.pts > 0 ? '#d4a843' : '#ccc';
-    ctx.textAlign = 'center';
-    ctx.fillText(p.text, p.x, p.y - (60 - p.life) * 0.8);
-    ctx.restore();
-  }
-}
-
-function draw() {
-  ctx.clearRect(0, 0, W, H);
-  drawScene();
-  drawTarget();
-
-  // Landed arrows
-  for (const a of landed) drawArrow(a.x, a.y, a.angle);
-
-  // Flying arrow
-  if (flying) drawArrow(flying.x, flying.y, flying.angle);
-
-  // Bow + nocked arrow
-  let px = null, py = null;
-  if (dragging && phase === 'aiming') {
-    const cp = clampedPull();
-    if (cp) { px = cp.x; py = cp.y; }
-  }
-  drawBow(px, py);
-
-  if (phase === 'aiming' && shots > 0) {
-    if (dragging && pull) {
-      const cp = clampedPull();
-      if (cp) {
-        const aim = Math.atan2(BOW.y - cp.y, BOW.x - cp.x);
-        drawArrow(cp.x, cp.y, aim);
-        drawPowerBar(cp.dist);
+// ── TILE RENDERER ──────────────────────────────────────────
+function drawTile(ctx, type, px, py, frame) {
+  const s = TS;
+  switch(type) {
+    case T.GRASS: {
+      ctx.fillStyle='#2d7a3a'; ctx.fillRect(px,py,s,s);
+      ctx.fillStyle='#275e30';
+      for(let i=0;i<4;i++){
+        const gx=px+((px/4|0)*13+(i*11))%28;
+        const gy=py+((py/4|0)*17+(i*7))%28;
+        ctx.fillRect(gx,gy,2,3);
       }
+      break;
+    }
+    case T.TREE: {
+      ctx.fillStyle='#193d10'; ctx.fillRect(px,py,s,s);
+      ctx.fillStyle='#0f2a08'; ctx.fillRect(px+3,py+3,s-6,s-6);
+      ctx.fillStyle='#25571a'; ctx.fillRect(px+5,py+5,6,6);
+      ctx.fillStyle='#1c4412'; ctx.fillRect(px+s-11,py+6,4,4);
+      break;
+    }
+    case T.BUSH: {
+      ctx.fillStyle='#2d7a3a'; ctx.fillRect(px,py,s,s);
+      ctx.fillStyle='#236830'; ctx.fillRect(px+2,py+9,s-4,s-11);
+      ctx.fillStyle='#2e7c36'; ctx.fillRect(px+4,py+4,9,11);
+      ctx.fillStyle='#2e7c36'; ctx.fillRect(px+13,py+6,9,9);
+      ctx.fillStyle='#2e7c36'; ctx.fillRect(px+s-15,py+5,9,10);
+      ctx.fillStyle='#3d9844'; ctx.fillRect(px+6,py+5,4,4);
+      ctx.fillStyle='#3d9844'; ctx.fillRect(px+15,py+7,3,3);
+      break;
+    }
+    case T.WATER: {
+      const wo=Math.sin(frame*.05+px*.08+py*.06)*2|0;
+      ctx.fillStyle='#1448a0'; ctx.fillRect(px,py,s,s);
+      ctx.fillStyle='#1a56b0';
+      ctx.fillRect(px,py+4+wo,s,4);
+      ctx.fillRect(px,py+16+(wo>>1),s,4);
+      ctx.fillRect(px,py+26-wo,s,3);
+      if((frame+px+py)%32<6){ctx.fillStyle='#9dcfff';ctx.fillRect(px+(px*7)%22,py+(py*11)%22,2,2);}
+      break;
+    }
+    case T.PATH: {
+      ctx.fillStyle='#8b6f47'; ctx.fillRect(px,py,s,s);
+      ctx.fillStyle='#7a5f3a';
+      for(let i=0;i<5;i++){
+        const dx=((px>>2)*11+i*9)%30;
+        const dy=((py>>2)*13+i*7)%30;
+        ctx.fillRect(px+dx,py+dy,2,1);
+      }
+      break;
+    }
+    case T.TALL: {
+      const gs=Math.sin(frame*.04+px*.5)|0;
+      ctx.fillStyle='#1e5c24'; ctx.fillRect(px,py,s,s);
+      for(let i=0;i<7;i++){
+        const gx=px+i*4+2;
+        ctx.fillStyle=i%2?'#267030':'#1e5c24';
+        ctx.fillRect(gx+gs,py+5,3,s-7);
+        ctx.fillStyle='#3d9848'; ctx.fillRect(gx+gs,py+5,2,5);
+      }
+      break;
+    }
+    case T.FLOWER: {
+      ctx.fillStyle='#2d7a3a'; ctx.fillRect(px,py,s,s);
+      const fc=['#ff6688','#ffaa44','#ffee44','#cc88ff'][(px+py)%4];
+      ctx.fillStyle=fc;
+      ctx.fillRect(px+8,py+8,4,4);
+      ctx.fillRect(px+4,py+10,4,2); ctx.fillRect(px+14,py+10,4,2);
+      ctx.fillRect(px+9,py+4,2,4); ctx.fillRect(px+9,py+14,2,4);
+      ctx.fillStyle='#ffffaa'; ctx.fillRect(px+9,py+9,2,2);
+      if(px%3===0){
+        ctx.fillStyle=fc=['#ff6688','#ffaa44','#ffee44','#cc88ff'][(px+py+2)%4];
+        ctx.fillRect(px+20,py+18,4,4);
+        ctx.fillStyle='#ffffaa'; ctx.fillRect(px+21,py+19,2,2);
+      }
+      break;
+    }
+    case T.SAND: {
+      ctx.fillStyle='#c4a24a'; ctx.fillRect(px,py,s,s);
+      ctx.fillStyle='#ad8c38';
+      for(let i=0;i<6;i++){
+        const sx=((px>>2)*7+i*5)%30; const sy=((py>>2)*9+i*6)%30;
+        ctx.fillRect(px+sx,py+sy,2,1);
+      }
+      break;
+    }
+  }
+}
+
+// ── COLOR HELPERS ──────────────────────────────────────────
+function hexToRgb(h){const r=parseInt(h.slice(1,3),16),g=parseInt(h.slice(3,5),16),b=parseInt(h.slice(5,7),16);return[r,g,b];}
+function darken(h,f){const[r,g,b]=hexToRgb(h);return`rgb(${r*f|0},${g*f|0},${b*f|0})`;}
+function lighten(h,f){const[r,g,b]=hexToRgb(h);return`rgb(${(r+(255-r)*f)|0},${(g+(255-g)*f)|0},${(b+(255-b)*f)|0})`;}
+
+// ── MOB SPRITE ─────────────────────────────────────────────
+function drawMob(ctx, type, color, x, y, frame, size) {
+  const s = size;
+  const sc = s / 32;
+  const bob = Math.sin(frame * .1) * 2 * sc | 0;
+  const dk = darken(color, .5), lt = lighten(color, .5);
+
+  ctx.save(); ctx.translate(x, y + bob);
+
+  if (type === 'slime') {
+    ctx.fillStyle=color;
+    ctx.fillRect(4*sc,8*sc,24*sc,16*sc);
+    ctx.fillRect(2*sc,12*sc,28*sc,12*sc);
+    ctx.fillRect(6*sc,4*sc,20*sc,8*sc);
+    ctx.fillStyle='#fff';
+    ctx.fillRect(8*sc,8*sc,6*sc,6*sc); ctx.fillRect(18*sc,8*sc,6*sc,6*sc);
+    ctx.fillStyle='#111';
+    ctx.fillRect(10*sc,10*sc,3*sc,3*sc); ctx.fillRect(20*sc,10*sc,3*sc,3*sc);
+    ctx.fillStyle=lt; ctx.fillRect(7*sc,5*sc,4*sc,4*sc);
+    ctx.fillStyle=dk;
+    ctx.fillRect(4*sc,22*sc,4*sc,4*sc); ctx.fillRect(22*sc,24*sc,3*sc,3*sc);
+
+  } else if (type === 'ghost') {
+    const gob = Math.sin(frame * .07) * 3 * sc | 0;
+    ctx.fillStyle=color;
+    ctx.fillRect(4*sc,2*sc+gob,24*sc,22*sc);
+    for(let i=0;i<4;i++){
+      const w=Math.sin(frame*.1+i*1.5)*2*sc|0;
+      ctx.fillRect((4+i*6)*sc,24*sc+w,5*sc,6*sc);
+    }
+    ctx.fillStyle='#fff';
+    ctx.fillRect(8*sc,7*sc+gob,5*sc,8*sc); ctx.fillRect(19*sc,7*sc+gob,5*sc,8*sc);
+    ctx.fillStyle='#1a0066';
+    ctx.fillRect(9*sc,8*sc+gob,3*sc,6*sc); ctx.fillRect(20*sc,8*sc+gob,3*sc,6*sc);
+    ctx.fillStyle=lt; ctx.globalAlpha=.35;
+    ctx.fillRect(6*sc,3*sc+gob,9*sc,7*sc); ctx.globalAlpha=1;
+
+  } else if (type === 'demon') {
+    ctx.fillStyle=color;
+    ctx.fillRect(4*sc,8*sc,24*sc,20*sc);
+    ctx.fillRect(6*sc,2*sc,20*sc,10*sc);
+    ctx.fillStyle=dk;
+    ctx.fillRect(6*sc,0,3*sc,4*sc); ctx.fillRect(23*sc,0,3*sc,4*sc);
+    ctx.fillStyle='#ffe94e';
+    ctx.fillRect(8*sc,4*sc,6*sc,4*sc); ctx.fillRect(18*sc,4*sc,6*sc,4*sc);
+    ctx.fillStyle='#ff8800';
+    ctx.fillRect(9*sc,5*sc,4*sc,2*sc); ctx.fillRect(19*sc,5*sc,4*sc,2*sc);
+    ctx.fillStyle='rgba(255,140,0,.25)';
+    ctx.fillRect(6*sc,2*sc,9*sc,8*sc); ctx.fillRect(17*sc,2*sc,9*sc,8*sc);
+    ctx.fillStyle=dk;
+    ctx.fillRect(4*sc,26*sc,3*sc,4*sc); ctx.fillRect(25*sc,26*sc,3*sc,4*sc);
+    ctx.fillStyle=lt; ctx.fillRect(7*sc,8*sc,5*sc,6*sc);
+
+  } else if (type === 'troll') {
+    ctx.fillStyle=color;
+    ctx.fillRect(2*sc,10*sc,28*sc,18*sc);
+    ctx.fillRect(4*sc,2*sc,24*sc,12*sc);
+    ctx.fillStyle='#cc1111';
+    ctx.fillRect(8*sc,5*sc,5*sc,5*sc); ctx.fillRect(19*sc,5*sc,5*sc,5*sc);
+    ctx.fillStyle='#770000';
+    ctx.fillRect(9*sc,6*sc,3*sc,3*sc); ctx.fillRect(20*sc,6*sc,3*sc,3*sc);
+    ctx.fillStyle='#ffffc0';
+    ctx.fillRect(10*sc,12*sc,4*sc,5*sc); ctx.fillRect(18*sc,12*sc,4*sc,5*sc);
+    ctx.fillStyle=dk;
+    ctx.fillRect(26*sc,8*sc,5*sc,s-12*sc);
+    ctx.fillRect(24*sc,5*sc,9*sc,6*sc);
+    ctx.fillStyle=lt; ctx.fillRect(6*sc,3*sc,6*sc,6*sc);
+  }
+  ctx.restore();
+}
+
+// ── PLAYER SPRITE ──────────────────────────────────────────
+function drawPlayer(ctx, px, py, dir, frame, moving) {
+  const s = TS;
+  const wf = moving ? (Math.floor(frame/7)%2) : 0;
+
+  // Shadow
+  ctx.fillStyle='rgba(0,0,0,.28)'; ctx.fillRect(px+5,py+s-3,s-10,3);
+
+  // Legs
+  ctx.fillStyle='#1e3a8a';
+  if(wf===0){ctx.fillRect(px+8,py+s-11,6,9);ctx.fillRect(px+s-14,py+s-11,6,9);}
+  else{ctx.fillRect(px+8,py+s-13,6,11);ctx.fillRect(px+s-14,py+s-7,6,7);}
+  // Shoes
+  ctx.fillStyle='#111';ctx.fillRect(px+7,py+s-3,7,3);ctx.fillRect(px+s-14,py+s-3,7,3);
+  // Body
+  ctx.fillStyle='#dc2626';ctx.fillRect(px+6,py+10,s-12,s-21);
+  // Arms
+  ctx.fillStyle='#dc2626';
+  if(wf===0){ctx.fillRect(px+1,py+12,5,9);ctx.fillRect(px+s-6,py+14,5,9);}
+  else{ctx.fillRect(px+1,py+14,5,9);ctx.fillRect(px+s-6,py+12,5,9);}
+  // Hands
+  ctx.fillStyle='#fca774';ctx.fillRect(px+1,py+21,5,4);ctx.fillRect(px+s-6,py+21,5,4);
+  // Neck
+  ctx.fillStyle='#fca774';ctx.fillRect(px+11,py+7,10,5);
+  // Head
+  ctx.fillStyle='#fca774';ctx.fillRect(px+8,py+1,s-16,10);
+  // Hair
+  ctx.fillStyle='#7c3f07';
+  ctx.fillRect(px+8,py+1,s-16,4);ctx.fillRect(px+8,py,4,3);ctx.fillRect(px+s-12,py,4,3);
+  // Eyes
+  ctx.fillStyle='#222';
+  if(dir==='down'){ctx.fillRect(px+10,py+5,3,3);ctx.fillRect(px+s-13,py+5,3,3);}
+  else if(dir==='up'){ctx.fillStyle='#7c3f07';ctx.fillRect(px+8,py+1,s-16,9);}
+  else if(dir==='left'){ctx.fillRect(px+10,py+5,3,3);ctx.fillStyle='#fca774';ctx.fillRect(px+s-12,py+4,4,6);}
+  else{ctx.fillRect(px+s-13,py+5,3,3);ctx.fillStyle='#fca774';ctx.fillRect(px+8,py+4,4,6);}
+  // Bag
+  ctx.fillStyle='#92400e';ctx.fillRect(px+s-7,py+11,6,11);
+}
+
+// ── GAME STATE ─────────────────────────────────────────────
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+canvas.setAttribute('tabindex', 0); // make canvas focusable
+
+// Player is ALWAYS drawn at this fixed screen position — no camera drift possible
+const SCR_CX = Math.floor(CAM_W / 2 - TS / 2); // 304
+const SCR_CY = Math.floor(CAM_H / 2 - TS / 2); // 224
+
+let state = 'title';
+let map, mobs, player;
+let camX = 0, camY = 0; // only used for minimap viewport box
+let score = 0, hp = 5, maxHp = 5, defeated = 0;
+let frame = 0;
+let activeMob = null;
+let battleTimerId = null, battleStartMs = 0;
+let invincible = 0; // frames of post-battle invincibility
+
+const keys = {};
+
+// ── AUDIO ─────────────────────────────────────────────────
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function beep(freq, dur, vol=0.25, type='square') {
+  try {
+    const ac = getAudioCtx();
+    const o = ac.createOscillator();
+    const g = ac.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, ac.currentTime);
+    g.gain.setValueAtTime(vol, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(ac.currentTime); o.stop(ac.currentTime + dur);
+  } catch(e) {}
+}
+function playBattle()  { beep(220,0.1); setTimeout(()=>beep(165,0.25),120); }
+function playSuccess() { [523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.15,.2),i*80)); }
+function playHurt()    { beep(150,0.3,0.3,'sawtooth'); }
+function playWin()     { [523,659,784,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.18,.2),i*100)); }
+function playStep()    { if(frame%14===0) beep(120,0.04,0.05,'square'); }
+
+// ── COLLISION ─────────────────────────────────────────────
+function walkable(t) { return t !== T.TREE && t !== T.WATER; }
+function tileAt(wx, wy) {
+  const tx = wx / TS | 0, ty = wy / TS | 0;
+  if (tx<0||tx>=MAP_W||ty<0||ty>=MAP_H) return T.TREE;
+  return map[ty][tx];
+}
+function collides(rx, ry, rw, rh) {
+  const pts = [[rx,ry],[rx+rw,ry],[rx,ry+rh],[rx+rw,ry+rh]];
+  for (const [px,py] of pts) if (!walkable(tileAt(px,py))) return true;
+  return false;
+}
+
+// ── SPAWN ─────────────────────────────────────────────────
+// Player spawns at (20,21). First 2 mobs placed nearby so they're visible immediately.
+const SPAWN_PTS = [
+  [24,21],[16,21],[26,3],[36,14],[10,15],[23,18],[8,29],[31,30],
+  [39,35],[16,32],[43,22],[27,26],[18,8]
+];
+
+function spawnMobs() {
+  mobs = [];
+  for (let i = 0; i < QA.length; i++) {
+    let [sx, sy] = SPAWN_PTS[i] || [5 + (Math.random()*40|0), 3 + (Math.random()*34|0)];
+    for (let a = 0; a < 30; a++) {
+      if (walkable(map[sy][sx])) break;
+      sx = Math.max(1, Math.min(MAP_W-2, sx + (Math.random()*6|0)-3));
+      sy = Math.max(1, Math.min(MAP_H-2, sy + (Math.random()*6|0)-3));
+    }
+    mobs.push({
+      id: i, qa: QA[i],
+      x: sx * TS, y: sy * TS,
+      speed: 1.1 + Math.random() * .9,
+      range: 5 * TS,
+      chasing: false, alive: true,
+      exclaim: 0, wanderT: 0, wdx: 0, wdy: 0
+    });
+  }
+}
+
+function initGame() {
+  score = 0; hp = 5; maxHp = 5; defeated = 0; frame = 0;
+  map = genMap();
+  // Spawn on the main horizontal road, center of the map
+  player = { x: 20*TS, y: 21*TS, dir: 'down', moving: false };
+  invincible = 180; // 3-second spawn glow so you can spot yourself immediately
+  // Snap camera instantly — no lerp from (0,0)
+  camX = Math.max(0, Math.min((MAP_W - CAM_COLS + 2) * TS, player.x - CAM_W/2 + TS/2));
+  camY = Math.max(0, Math.min((MAP_H - CAM_ROWS + 2) * TS, player.y - CAM_H/2 + TS/2));
+  spawnMobs();
+  updateHUD();
+}
+
+// ── UPDATE ────────────────────────────────────────────────
+function update() {
+  if (state !== 'playing') return;
+
+  // ─ Player movement
+  let dx = 0, dy = 0;
+  if (keys['ArrowLeft']  || keys['KeyA']) { dx=-1; player.dir='left'; }
+  if (keys['ArrowRight'] || keys['KeyD']) { dx= 1; player.dir='right'; }
+  if (keys['ArrowUp']    || keys['KeyW']) { dy=-1; player.dir='up'; }
+  if (keys['ArrowDown']  || keys['KeyS']) { dy= 1; player.dir='down'; }
+
+  if (dx && dy) { dx *= .707; dy *= .707; }
+  player.moving = !!(dx || dy);
+  if (player.moving) playStep();
+
+  const spd = 3;
+  const mg = 5, pw = TS-mg*2, ph = TS-mg*2;
+  const nx = player.x + dx * spd, ny = player.y + dy * spd;
+  if (!collides(nx+mg, player.y+mg, pw, ph)) player.x = nx;
+  if (!collides(player.x+mg, ny+mg, pw, ph)) player.y = ny;
+  player.x = Math.max(TS, Math.min((MAP_W-2)*TS, player.x));
+  player.y = Math.max(TS, Math.min((MAP_H-2)*TS, player.y));
+
+  // Camera is fully derived from player position — no lerp needed
+  camX = player.x - SCR_CX;
+  camY = player.y - SCR_CY;
+
+  // ─ Invincibility countdown
+  if (invincible > 0) invincible--;
+
+  // ─ Mob AI
+  for (const mob of mobs) {
+    if (!mob.alive) continue;
+    const dx2 = player.x - mob.x, dy2 = player.y - mob.y;
+    const dist = Math.hypot(dx2, dy2);
+
+    if (dist < mob.range) {
+      if (!mob.chasing) { mob.chasing = true; mob.exclaim = 70; playBattle(); }
+      if (dist > 6) {
+        const nx2 = mob.x + (dx2/dist)*mob.speed;
+        const ny2 = mob.y + (dy2/dist)*mob.speed;
+        if (!collides(nx2+4, mob.y+4, TS-8, TS-8)) mob.x = nx2;
+        if (!collides(mob.x+4, ny2+4, TS-8, TS-8)) mob.y = ny2;
+      }
+      // Only trigger battle when not invincible and not already in battle
+      if (dist < TS * .75 && invincible === 0 && state === 'playing') { startBattle(mob); return; }
     } else {
-      drawArrow(BOW.x + 30, BOW.y, 0);
+      mob.chasing = false;
+      mob.wanderT--;
+      if (mob.wanderT <= 0) {
+        mob.wanderT = 70 + (Math.random()*120|0);
+        const a = Math.random() * Math.PI * 2;
+        mob.wdx = Math.cos(a) * .85; mob.wdy = Math.sin(a) * .85;
+      }
+      const nmx = mob.x + mob.wdx, nmy = mob.y + mob.wdy;
+      if (!collides(nmx+4, mob.y+4, TS-8, TS-8)) mob.x = nmx; else mob.wdx *= -1;
+      if (!collides(mob.x+4, nmy+4, TS-8, TS-8)) mob.y = nmy; else mob.wdy *= -1;
+      mob.x = Math.max(TS, Math.min((MAP_W-2)*TS, mob.x));
+      mob.y = Math.max(TS, Math.min((MAP_H-2)*TS, mob.y));
+    }
+    if (mob.exclaim > 0) mob.exclaim--;
+  }
+}
+
+// ── RENDER ────────────────────────────────────────────────
+// Player-centric: player is ALWAYS at (SCR_CX, SCR_CY).
+// World → screen:  sx = worldX - player.x + SCR_CX
+//                  sy = worldY - player.y + SCR_CY
+// No ctx.translate used — coordinates are computed directly.
+
+function render() {
+  if (!player || !map) return;
+
+  ctx.fillStyle = '#2d7a3a';
+  ctx.fillRect(0, 0, CAM_W, CAM_H);
+
+  // ── Tiles ──
+  const stx = Math.max(0, Math.floor((player.x - SCR_CX) / TS));
+  const sty = Math.max(0, Math.floor((player.y - SCR_CY) / TS));
+  const etx = Math.min(MAP_W, stx + CAM_COLS + 2);
+  const ety = Math.min(MAP_H, sty + CAM_ROWS + 2);
+  for (let ty = sty; ty < ety; ty++) {
+    for (let tx = stx; tx < etx; tx++) {
+      const sx = tx * TS - player.x + SCR_CX;
+      const sy = ty * TS - player.y + SCR_CY;
+      drawTile(ctx, map[ty][tx], sx, sy, frame);
     }
   }
 
-  drawPopups();
-}
+  // ── Mobs (back-to-front by Y) ──
+  const alive = mobs.filter(m => m.alive).sort((a, b) => a.y - b.y);
+  for (const mob of alive) {
+    const sx = mob.x - player.x + SCR_CX;
+    const sy = mob.y - player.y + SCR_CY;
+    if (sx < -TS * 2 || sx > CAM_W + TS || sy < -TS * 2 || sy > CAM_H + TS) continue;
 
-// ── Flight animation ──────────────────────────────────────────────────────
-function stepFlight() {
-  if (!flying) return;
-  flying.vy += GRAVITY;
-  flying.x  += flying.vx;
-  flying.y  += flying.vy;
-  flying.angle = Math.atan2(flying.vy, flying.vx);
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,.28)';
+    ctx.fillRect(sx + 5, sy + TS - 3, TS - 10, 3);
 
-  // Tick popups
-  popups = popups.filter(p => p.life-- > 0);
+    drawMob(ctx, mob.qa.mobType, mob.qa.mobColor, sx, sy, frame, TS);
 
-  const dx = flying.x - TGT.x, dy = flying.y - TGT.y;
-  const dist = Math.sqrt(dx * dx + dy * dy);
+    // Exclamation mark
+    if (mob.exclaim > 0 || mob.chasing) {
+      ctx.fillStyle = '#ffe44e';
+      ctx.font = 'bold 16px Courier New';
+      ctx.textAlign = 'center';
+      ctx.fillText('!', sx + TS / 2, sy - 4);
+    }
 
-  if (dist <= HIT_ZONE) {
-    const pts = getPoints(dist);
-    score += pts;
-    document.getElementById('scoreEl').textContent = score;
-    landed.push({ ...flying });
-    popups.push({ x: flying.x, y: flying.y, text: pts >= 10 ? 'BULLSEYE! +10' : `+${pts}`, pts, life: 60 });
-    flying = null;
-    afterShot(pts);
-    return;
+    // Name tag when within range
+    if (Math.hypot(mob.x - player.x, mob.y - player.y) < mob.range * 1.4) {
+      ctx.fillStyle = 'rgba(0,0,0,.8)';
+      ctx.fillRect(sx - 14, sy - 20, TS + 28, 14);
+      ctx.fillStyle = mob.qa.mobColor;
+      ctx.font = '7px Courier New';
+      ctx.textAlign = 'center';
+      ctx.fillText(mob.qa.mobName, sx + TS / 2, sy - 8);
+    }
+  }
+  ctx.textAlign = 'left';
+
+  // ── Player — always at (SCR_CX, SCR_CY) ──
+  // Bright white border — always visible on every background
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(SCR_CX - 2, SCR_CY - 2, TS + 4, TS + 4);
+  // Solid yellow glow during invincibility (steady, no blink — easy to spot on spawn)
+  if (invincible > 0) {
+    ctx.fillStyle = 'rgba(255,220,0,.55)';
+    ctx.fillRect(SCR_CX - 5, SCR_CY - 5, TS + 10, TS + 10);
+  }
+  drawPlayer(ctx, SCR_CX, SCR_CY, player.dir, frame, player.moving);
+  // Solid "▼ YOU" arrow above player while invincible — no blink so it's always visible
+  if (invincible > 0) {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 10px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('▼ YOU', SCR_CX + TS / 2, SCR_CY - 8);
+    ctx.textAlign = 'left';
+  }
+  // Green anchor dot at feet
+  ctx.fillStyle = '#00ff88';
+  ctx.fillRect(SCR_CX + TS / 2 - 2, SCR_CY + TS - 2, 5, 4);
+
+  // ── Minimap ──
+  drawMinimap();
+
+  // ── Control hint ──
+  if (state === 'playing') {
+    ctx.fillStyle = 'rgba(0,0,0,.6)';
+    ctx.fillRect(4, CAM_H - 22, 238, 17);
+    ctx.fillStyle = '#22c55e';
+    ctx.font = '7px Courier New';
+    ctx.fillText('ARROWS/WASD: move  |  Defeat all 13 HIPAA monsters!', 8, CAM_H - 9);
   }
 
-  if (flying.x > W + 60 || flying.y > H + 60 || flying.x < -60) {
-    popups.push({ x: W / 2, y: H / 2, text: 'Missed!', pts: 0, life: 60 });
-    flying = null;
-    afterShot(0);
-    return;
+  // ── Animate mob portrait in battle overlay ──
+  if ((state === 'battle' || state === 'result') && activeMob) {
+    const mc = document.getElementById('mobCanvas');
+    const mctx = mc.getContext('2d');
+    mctx.clearRect(0, 0, 80, 80);
+    drawMob(mctx, activeMob.qa.mobType, activeMob.qa.mobColor, 0, 0, frame, 80);
   }
-
-  draw();
-  requestAnimationFrame(stepFlight);
 }
 
-function afterShot(pts) {
-  draw();
-  if (shots <= 0) {
-    phase = 'done';
-    setTimeout(() => {
-      document.getElementById('msg').textContent = `Round over! Final score: ${score}`;
-      document.getElementById('playAgain').style.display = 'inline-block';
-    }, 900);
+function drawMinimap() {
+  const mw = 104, mh = 84, mmx = CAM_W - mw - 4, mmy = 4;
+  const sx = mw / MAP_W, sy = mh / MAP_H;
+
+  ctx.fillStyle = 'rgba(0,0,0,.82)';
+  ctx.fillRect(mmx, mmy, mw, mh);
+  ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 1;
+  ctx.strokeRect(mmx, mmy, mw, mh);
+
+  for (let ty = 0; ty < MAP_H; ty++) {
+    for (let tx = 0; tx < MAP_W; tx++) {
+      const t = map[ty][tx];
+      let c = null;
+      if      (t === T.TREE)  c = '#193d10';
+      else if (t === T.WATER) c = '#1448a0';
+      else if (t === T.PATH)  c = '#8b6f47';
+      else if (t === T.TALL)  c = '#1e5c24';
+      else if (t === T.SAND)  c = '#c4a24a';
+      if (c) {
+        ctx.fillStyle = c;
+        ctx.fillRect(mmx + tx * sx, mmy + ty * sy, Math.max(1, sx), Math.max(1, sy));
+      }
+    }
+  }
+
+  // Mob dots
+  for (const mob of mobs) {
+    if (!mob.alive) continue;
+    ctx.fillStyle = mob.qa.mobColor;
+    ctx.fillRect(mmx + (mob.x / TS) * sx - 1, mmy + (mob.y / TS) * sy - 1, 3, 3);
+  }
+
+  // Player dot (white)
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(mmx + (player.x / TS) * sx - 1, mmy + (player.y / TS) * sy - 1, 4, 4);
+
+  // Viewport box — derived from player position
+  const vpX = (player.x - SCR_CX) / TS;
+  const vpY = (player.y - SCR_CY) / TS;
+  ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1;
+  ctx.strokeRect(mmx + vpX * sx, mmy + vpY * sy, CAM_COLS * sx, CAM_ROWS * sy);
+}
+
+// ── HUD ───────────────────────────────────────────────────
+function updateHUD() {
+  document.getElementById('hpFill').style.width = (hp/maxHp*100)+'%';
+  document.getElementById('hpTxt').textContent = hp+'/'+maxHp;
+  document.getElementById('scoreTxt').textContent = score;
+  document.getElementById('defTxt').textContent = defeated+'/13';
+}
+
+// ── BATTLE ────────────────────────────────────────────────
+function startBattle(mob) {
+  state = 'battle';
+  activeMob = mob;
+  document.getElementById('bMobName').textContent = mob.qa.mobName;
+  document.getElementById('bMobDesc').textContent = mob.qa.mobDesc;
+  document.getElementById('bQuestion').textContent = mob.qa.question;
+  document.getElementById('bTimer').textContent = '10';
+  document.getElementById('bTimer').classList.remove('warn');
+  document.getElementById('bBarFill').style.width = '100%';
+  document.getElementById('bBarFill').classList.remove('warn');
+  document.getElementById('answerInput').value = '';
+  document.getElementById('battleOverlay').classList.add('on');
+  setTimeout(() => document.getElementById('answerInput').focus(), 50);
+
+  battleStartMs = Date.now();
+  if (battleTimerId) clearInterval(battleTimerId);
+  battleTimerId = setInterval(() => {
+    if (state !== 'battle') { clearInterval(battleTimerId); return; }
+    const rem = Math.max(0, 10 - (Date.now()-battleStartMs)/1000);
+    document.getElementById('bTimer').textContent = Math.ceil(rem);
+    document.getElementById('bBarFill').style.width = (rem/10*100)+'%';
+    if (rem <= 3) {
+      document.getElementById('bTimer').classList.add('warn');
+      document.getElementById('bBarFill').classList.add('warn');
+    }
+    if (rem <= 0) { clearInterval(battleTimerId); endBattle('timeout'); }
+  }, 80);
+}
+
+function endBattle(reason) {
+  clearInterval(battleTimerId);
+  document.getElementById('battleOverlay').classList.remove('on');
+
+  const ans = document.getElementById('answerInput').value.trim();
+  const timeUsed = Math.min(10, (Date.now()-battleStartMs)/1000);
+  const answered = reason === 'submit' && ans.length >= 4;
+
+  showResult(ans, answered, timeUsed);
+}
+
+function showResult(ans, answered, timeUsed) {
+  state = 'result';
+  const titleEl = document.getElementById('rTitle');
+
+  if (answered) {
+    titleEl.textContent = '✓ ANSWERED!'; titleEl.className='r-title r-ok';
+    score += Math.round((10 - timeUsed) * 10);
+    activeMob.alive = false; defeated++;
+    updateHUD(); playSuccess();
   } else {
-    phase = 'aiming';
-    const msg = pts >= 10 ? 'Bullseye! Aim again!' :
-                pts > 0   ? `+${pts} pts! ${shots} shot${shots > 1 ? 's' : ''} left` :
-                            `Missed! ${shots} shot${shots > 1 ? 's' : ''} left`;
-    document.getElementById('msg').textContent = msg;
+    titleEl.textContent = '✗ TIME\'S UP!'; titleEl.className='r-title r-fail';
+    hp = Math.max(0, hp - 1); updateHUD(); playHurt();
   }
+
+  document.getElementById('rPlayerAns').innerHTML =
+    ans ? ans.replace(/\n/g,'<br>') : '<span class="r-none">(no answer given)</span>';
+  document.getElementById('rRefAns').innerHTML =
+    activeMob.qa.answer.replace(/\n/g,'<br>');
+  document.getElementById('resultOverlay').classList.add('on');
 }
 
-// ── Shoot ─────────────────────────────────────────────────────────────────
-function shoot() {
-  if (phase !== 'aiming' || shots <= 0 || !pull) return;
-  const cp = clampedPull();
-  if (!cp || cp.dist < 6) return;
+function continueFromResult() {
+  document.getElementById('resultOverlay').classList.remove('on');
+  if (hp <= 0) { showGameOver(); return; }
+  const remaining = mobs.filter(m => m.alive).length;
+  if (remaining === 0) { showWin(); return; }
 
-  const aim   = Math.atan2(BOW.y - cp.y, BOW.x - cp.x);
-  const speed = cp.dist * POWER_MULT;
+  // Push player 4 tiles away from mob; default right if exactly overlapping
+  if (activeMob && activeMob.alive) {
+    const dx = player.x - activeMob.x, dy = player.y - activeMob.y;
+    const len = Math.hypot(dx, dy);
+    const nx = len > 1 ? dx / len : 1;
+    const ny = len > 1 ? dy / len : 0;
+    player.x = Math.max(2*TS, Math.min((MAP_W-3)*TS, player.x + nx * TS * 4));
+    player.y = Math.max(2*TS, Math.min((MAP_H-3)*TS, player.y + ny * TS * 4));
+  }
 
-  flying = {
-    x: BOW.x, y: BOW.y,
-    vx: Math.cos(aim) * speed,
-    vy: Math.sin(aim) * speed,
-    angle: aim,
-  };
-
-  shots--;
-  syncDots();
-  phase    = 'flying';
-  dragging = false;
-  pull     = null;
-  requestAnimationFrame(stepFlight);
+  // Grant 3 seconds of invincibility, then return focus to the game
+  invincible = 180;
+  state = 'playing';
+  // Blur textarea so arrow keys go to the game, not the text box
+  if (document.activeElement) document.activeElement.blur();
+  canvas.focus();
 }
 
-// ── Input ─────────────────────────────────────────────────────────────────
-function canvasPos(e) {
-  const r = canvas.getBoundingClientRect();
-  return {
-    x: (e.clientX - r.left) * (W / r.width),
-    y: (e.clientY - r.top)  * (H / r.height),
-  };
+function showGameOver() {
+  state = 'gameover';
+  document.getElementById('goScore').textContent = score;
+  document.getElementById('goScreen').classList.add('on');
 }
 
-canvas.addEventListener('mousedown', e => {
-  if (phase !== 'aiming' || shots <= 0) return;
-  const p = canvasPos(e);
-  const dx = p.x - BOW.x, dy = p.y - BOW.y;
-  if (Math.sqrt(dx * dx + dy * dy) < 75) {
-    dragging = true; pull = p; draw();
+function showWin() {
+  state = 'win';
+  document.getElementById('winScore').textContent = score;
+  document.getElementById('winScreen').classList.add('on');
+  playWin();
+}
+
+function doRestart() {
+  document.getElementById('goScreen').classList.remove('on');
+  document.getElementById('winScreen').classList.remove('on');
+  initGame();
+  state = 'playing';
+  render();
+  canvas.focus({ preventScroll: true });
+}
+
+// ── INPUT ─────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (state === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
+    document.getElementById('titleScreen').style.display = 'none';
+    initGame(); state = 'playing';
+    render(); // force one frame immediately — canvas is painted before browser can repaint
+    canvas.focus({ preventScroll: true });
+  }
+  // ESC: emergency escape if game feels stuck
+  if (e.code === 'Escape') {
+    document.getElementById('battleOverlay').classList.remove('on');
+    document.getElementById('resultOverlay').classList.remove('on');
+    if (state === 'battle' || state === 'result') {
+      clearInterval(battleTimerId);
+      invincible = 180;
+      state = 'playing';
+    }
+  }
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code) &&
+      state !== 'playing' && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT') {
+    e.preventDefault();
+  }
+});
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+document.getElementById('answerInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault(); endBattle('submit');
   }
 });
 
-canvas.addEventListener('mousemove', e => {
-  if (!dragging) return;
-  pull = canvasPos(e); draw();
-});
+document.getElementById('submitBtn').addEventListener('click', () => endBattle('submit'));
+document.getElementById('skipBtn').addEventListener('click', () => endBattle('timeout'));
+document.getElementById('continueBtn').addEventListener('click', continueFromResult);
+document.getElementById('restartBtn').addEventListener('click', doRestart);
+document.getElementById('winRestartBtn').addEventListener('click', doRestart);
 
-canvas.addEventListener('mouseup', e => {
-  if (!dragging) return;
-  pull = canvasPos(e);
-  dragging = false;
-  shoot();
-});
-
-canvas.addEventListener('mouseleave', () => {
-  if (dragging) { dragging = false; pull = null; draw(); }
-});
-
-// Touch
-function fakeMouseEvent(type, touch) {
-  canvas.dispatchEvent(new MouseEvent(type, { clientX: touch.clientX, clientY: touch.clientY }));
+// ── MAIN LOOP ─────────────────────────────────────────────
+function loop() {
+  requestAnimationFrame(loop);
+  frame++;
+  update();
+  render();
 }
-canvas.addEventListener('touchstart', e => { e.preventDefault(); fakeMouseEvent('mousedown', e.touches[0]); }, { passive: false });
-canvas.addEventListener('touchmove',  e => { e.preventDefault(); fakeMouseEvent('mousemove', e.touches[0]); }, { passive: false });
-canvas.addEventListener('touchend',   e => { e.preventDefault(); fakeMouseEvent('mouseup', e.changedTouches[0]); }, { passive: false });
-
-document.getElementById('playAgain').addEventListener('click', init);
-
-// ── Start ─────────────────────────────────────────────────────────────────
-init();
+loop();
 </script>
 </body>
 </html>
